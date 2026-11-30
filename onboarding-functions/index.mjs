@@ -11,6 +11,7 @@ import {ROLES} from './catalog.mjs';
 import {onboardingDatabaseAuth} from './database-identity.mjs';
 import {changesOnboardingStatus,onboardingIsComplete,onboardingEmployment,prehireAccess,onboardingAccessPending,onboardingException} from './onboarding-access.mjs';
 import {employmentActive as active,loadPortalUsages} from './portal-usage.mjs';
+import {transactOnboardingAccess} from './access-transaction.mjs';
 
 initializeApp({
   databaseURL:'https://kalmia-shift-default-rtdb.asia-southeast1.firebasedatabase.app',
@@ -211,11 +212,11 @@ export const staffOnboarding = onCall(options,async request=>{
     const lockUntil=Date.now()+120000;
     const exception=onboardingException(config,staff,current.period,uid);
     const relock=review && !exception && (input.action==='return' || input.action==='require');
-    const lock=await access.transaction(value=>{
+    const lock=await transactOnboardingAccess(access,value=>{
       if(value?.staff!==staff || value.period!==current.period || value.lockUntil>Date.now()) return;
       return {...value,pending:value.pending||relock,operation,lockUntil};
     });
-    if(!lock.committed) {
+    if(!lock.committed || lock.snapshot.val()?.operation!==operation) {
       if(!mutating) return await service(actor,input);
       throw new OnboardingError('aborted','別の操作を処理中です。少し待ってからやり直してください。');
     }
@@ -227,7 +228,7 @@ export const staffOnboarding = onCall(options,async request=>{
         const complete=exception || await onboardingIsComplete({staff,period:current.period,role:enrollment.role,metadata:documents.metadata});
         pending=onboardingAccessPending(complete,await read('staffLifecycle/'+staff),current.period,Date.now());
       } finally {
-        await access.transaction(value=>value?.operation===operation
+        await transactOnboardingAccess(access,value=>value?.operation===operation
           ? {staff,period:current.period,pending} : undefined);
       }
     }
