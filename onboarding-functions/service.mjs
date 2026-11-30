@@ -1,4 +1,5 @@
 import {handleContract} from './contract.mjs';
+import {receivePaper} from './paper-receipt.mjs';
 import {createHash} from 'node:crypto';
 import {consentBlocks, documents, requiredChecks, roleDocuments, ROLES, VERSION} from './catalog.mjs';
 
@@ -62,6 +63,7 @@ const isEditable = state => ['draft','returned'].includes(state);
 const summary = (record, restricted, privileged) => ({
   state:stateOf(record),revision:record?.revision||0,hasFiles:!!record?.hasFiles,
   updatedAt:record?.updatedAt||null,reason:restricted&&!privileged?'':record?.reason||'',required:!!record?.required,
+  ...(record?.source==='paper'?{source:'paper',paperComplete:record.paperComplete!==false}:{}),
 });
 
 export function createOnboardingService(port) {
@@ -102,7 +104,7 @@ export function createOnboardingService(port) {
       const items = await Promise.all(keys.map(async ([key,doc])=>{
         if(doc.restricted && !vaultAvailable) return [key,{available:false}];
         const record = await port.metadata({staff,period,key,restricted:!!doc.restricted});
-        return [key,{...summary(record,!!doc.restricted,vault||own),available:!doc.contract || !own || record?.stage==='released', ...(doc.contract?{stage:record?.stage||'preparing'}:{})}];
+        return [key,{...summary(record,!!doc.restricted,vault||own),available:!doc.contract || !own || record?.stage==='released' || record?.source==='paper', ...(doc.contract?{stage:record?.source==='paper'?'paper':record?.stage||'preparing'}:{})}];
       }));
       return {role:enrollment.role,staff,period,items:Object.fromEntries(items),vault,signerName:own?candidate.name:'',
         ...(beforeStart?{startAt:candidate.startAt}:{}),
@@ -116,15 +118,20 @@ export function createOnboardingService(port) {
     const key = input.item;
     const path = {staff,period,key,restricted};
     const record = await port.metadata(path);
-    if(doc.contract) return handleContract({port,actor,input,path,record,own,fail});
+    if(input.action==='paper-import') {
+      if(candidate?.period!==period) deny();
+      return receivePaper({port,actor,input,path,record,own,fail});
+    }
+    if(doc.contract && record?.source!=='paper') return handleContract({port,actor,input,path,record,own,fail});
+    if(record?.source==='paper' && own && input.action!=='detail') deny();
     const old = record || {state:'draft',revision:0};
     if(!states.has(old.state)) fail('failed-precondition','保存状態を確認してください。');
     if(input.action==='detail') {
       if(restricted && (own || !old.hasFiles || !['submitted','accepted'].includes(old.state))) deny();
       if(!own && old.state==='draft') deny();
       if(restricted) await port.audit(path,actor.uid,'view',old.revision);
-      const {fields,files,consent} = await port.body(path,record);
-      return {...summary(old,restricted,true),fields:fields||{},files:files||[],consent:consent||null};
+      const {fields,files,consent,paper} = await port.body(path,record);
+      return {...summary(old,restricted,true),fields:fields||{},files:files||[],consent:consent||null,...(paper?{paper}:{})};
     }
     if(!['save','submit','accept','return','exempt','purge','require'].includes(input.action)) deny();
     if(own !== ['save','submit'].includes(input.action)) deny();
@@ -136,7 +143,8 @@ export function createOnboardingService(port) {
     if(old.revision!==input.revision) fail('aborted','別の操作で更新されました。再読み込みしてください。');
 
     const next = {state:old.state,revision:old.revision+1,updatedAt:port.now(),actor:actor.uid,
-      operation:input.operation,action:input.action,reason:old.reason||'',hasFiles:!!old.hasFiles,required:!!old.required};
+      operation:input.operation,action:input.action,reason:old.reason||'',hasFiles:!!old.hasFiles,required:!!old.required,
+      ...(!own && old.source==='paper'?{source:'paper',paperComplete:old.paperComplete!==false}:{})};
     let body;
     if(own) {
       if(!isEditable(old.state) || (restricted && input.action==='save')) deny();
@@ -163,6 +171,7 @@ export function createOnboardingService(port) {
       if(submitting) next.reason='';
     } else if(input.action==='accept') {
       if(old.state!=='submitted') deny();
+      if(old.source==='paper' && old.paperComplete===false) fail('failed-precondition','不足している書類・画像をそろえてから確認してください。');
       next.state='accepted';
     } else if(input.action==='return') {
       if(!['submitted','accepted'].includes(old.state)) deny();

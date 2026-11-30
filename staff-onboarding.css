@@ -8,6 +8,7 @@ section+section{margin-top:1rem}
 .item{border-top:1px solid #e0e9e4;padding:.8rem 0;display:grid;gap:.35rem;grid-template-columns:minmax(0,1fr) auto;align-items:center}
 .item small{grid-column:1;color:#456051}
 .item button{grid-column:2;grid-row:1 / span 2}
+.item button.paper-receive{grid-column:1 / -1;grid-row:auto;justify-self:start;font-size:.92rem}
 button,input,select,textarea{font:inherit}
 button{border:1px solid #a8c4b6;background:#edf6f1;color:#174f3b;border-radius:.45rem;padding:.5rem .75rem;min-height:44px;cursor:pointer}
 button.primary{color:#fff;background:#17694d;border-color:#17694d}

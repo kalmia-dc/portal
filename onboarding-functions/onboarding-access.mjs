@@ -3,7 +3,7 @@ import {safeKey} from './service.mjs';
 
 const finalStates = new Set(['accepted','exempt','purged']);
 const mutations = new Set(['save','submit','accept','return','exempt','purge','require',
-  'contract-prepare','contract-release','contract-agree','contract-accept']);
+  'contract-prepare','contract-release','contract-agree','contract-accept','paper-import']);
 
 export function changesOnboardingStatus(action) {
   return mutations.has(action);
@@ -44,7 +44,8 @@ export async function onboardingChecklist({staff,period,role,metadata}) {
   const documents = roleDocuments(role);
   const items=await Promise.all(documents.map(async ([key,doc])=>{
     const record = await metadata({staff, period, key, restricted: !!doc.restricted});
-    return {key,required:!doc.optional || record?.required===true,state:record?.state||'draft'};
+    return {key,required:!doc.optional || record?.required===true,state:record?.state||'draft',
+      ...(record?.source==='paper'?{source:'paper',paperComplete:record.paperComplete!==false}:{})};
   }));
-  return {complete:items.length>0 && items.every(item=>!item.required || finalStates.has(item.state)),items};
+  return {complete:items.length>0 && items.every(item=>!item.required || finalStates.has(item.state) && item.paperComplete!==false),items};
 }

@@ -1,6 +1,7 @@
 
 import {staffNameKey} from './portal-roster-model.mjs';
 import {documents} from './onboarding-functions/catalog.mjs';
+import {onboardingStatusLabel} from './onboarding-status-label.mjs';
 import {DIRECTOR_STAFF_ID,personName} from './portal-person-display.mjs?v=20261021-director';
 import {createPageLifecycle} from './portal-page-lifecycle.mjs';
 const pageLifecycle=createPageLifecycle();
@@ -515,18 +516,17 @@ function appendChecklist(parent,usage,employee){
   const finished=new Set(['accepted','exempt','purged']);
   const missing=checklist.items.filter(item=>item.required && !finished.has(item.state));
   parent.append(el('p',checklist.complete?'必要書類の確認済み':'入社手続きは未完了'+(checklist.opened?'':'（書類受付未開始）')));
-  const states={draft:'未提出',submitted:'労務担当の確認待ち',returned:'差し戻し',accepted:'確認済み',exempt:'対象外',purged:'確認済み・画像削除済み'};
   if(missing.length){
     const details=el('details'),list=el('ul');details.open=true;
     details.append(el('summary','未完了の必須書類 '+missing.length+'件'));
-    for(const item of missing)list.append(el('li',(documents[item.key]?.label||item.key)+' — '+(states[item.state]||'未確認')));
+    for(const item of missing)list.append(el('li',(documents[item.key]?.label||item.key)+' — '+onboardingStatusLabel(item)));
     details.append(list);parent.append(details);
   }
   const conditional=checklist.items.filter(item=>!item.required && !finished.has(item.state));
   if(conditional.length){
     const details=el('details'),list=el('ul');
     details.append(el('summary','該当する場合に必要な書類 '+conditional.length+'件'));
-    for(const item of conditional)list.append(el('li',(documents[item.key]?.label||item.key)+' — '+(item.state==='draft'?'要否・提出状況を確認':states[item.state]||'未確認')));
+    for(const item of conditional)list.append(el('li',(documents[item.key]?.label||item.key)+' — '+(item.state==='draft'?'要否・提出状況を確認':onboardingStatusLabel(item))));
     details.append(list);parent.append(details);
   }
   const review=el('a','この職員の書類を提出・確認する');

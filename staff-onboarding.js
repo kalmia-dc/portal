@@ -1,6 +1,7 @@
 import {showContract} from './staff-contract.js';
 import {consentBlocks, documents, roleDocuments, ROLES, VERSION} from './onboarding-functions/catalog.mjs';
 import {connectOnboarding} from './staff-onboarding-runtime.js';
+import {onboardingStatusLabel} from './onboarding-status-label.mjs';
 
 const el = id => document.getElementById(id);
 const review = new URLSearchParams(location.search).get('mode')==='review';
@@ -90,7 +91,7 @@ async function loadCase() {
     row.className='item';
     row.append(element('strong',doc.label));
     const required=doc.optional && !item.required && item.state==='draft'?'（該当する場合）':'';
-    row.append(element('small',doc.contract && item.stage!=='released' ? '準備中' : item.available ? states[item.state]+required : '準備中'));
+    row.append(element('small',doc.contract && item.stage!=='released' && item.source!=='paper' ? '準備中' : item.available ? onboardingStatusLabel(item)+required : '準備中'));
     const restricted=doc.restricted && review && !current.vault;
     if(doc.restricted && current.canEnablePrehireVault) {
       button(row,'入社前の画像受付を開始',async()=>{
@@ -100,12 +101,56 @@ async function loadCase() {
       });
     }
     if(item.available && !restricted) {
-      const label=review?'開く':['draft','returned'].includes(item.state)?'入力・添付':'確認する';
+      const label=review?'開く':item.source!=='paper' && ['draft','returned'].includes(item.state)?'入力・添付':'確認する';
       button(row,label,()=>showItem(key).catch(error=>notice('message',error.message,true)));
+      if(review && (item.revision===0 || item.source==='paper' && (item.state==='returned' || item.state==='submitted' && item.paperComplete===false))) {
+        const receive=button(row,'紙で受領した書類を登録',()=>showPaperImport(key));
+        receive.className='paper-receive';
+        receive.setAttribute('aria-label',doc.label+'：紙で受領した書類を登録');
+      }
     }
     list.append(row);
   }
   el('case').hidden=false;
+}
+
+function showPaperImport(key) {
+  if(dialog.open || !review) return;
+  const snapshot=current, item=snapshot.items[key], doc=documents[key];
+  wipe();
+  dialog.dataset.restricted=String(!!doc.restricted);
+  el('detailTitle').textContent=doc.label+'：紙書類の登録';
+  notice('detailMessage','対象者：'+selected.name+'。登録後は労務担当の確認待ちになります。');
+  fields.append(element('p',doc.restricted?'番号画像は専用の保存先に登録します。閲覧できるのは院長と百々さんです。':'この書類のページだけを添付してください。マイナンバー画像を含むPDFは、ここには登録しないでください。'));
+  const fileInputs=[];
+  for(const label of doc.restricted?['紙書類の表面画像','紙書類の裏面画像']:['紙で受領した書類ファイル']) {
+    const file=input(label,'file');file.accept=doc.restricted?'image/jpeg,image/png':'application/pdf,image/jpeg,image/png';fileInputs.push(file);
+  }
+  const complete=input('必要なページ・画像がそろっている','checkbox');complete.checked=true;
+  const reason=input('不足がある場合：不足している内容','text');reason.maxLength=240;
+  const note=input('登録メモ（任意）','text');note.maxLength=240;
+  const confirm=input(doc.restricted?'対象者と番号確認用の画像であることを確認しました':'対象者と書類の種類を確認し、マイナンバー画像を含まないことを確認しました','checkbox');
+  let pending=false;
+  button(actions,'紙で受領済みとして登録',async()=>{
+    if(pending) return;
+    pending=true;dialog.dataset.pending='true';
+    const buttons=[...actions.querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);
+    try {
+      if(!confirm.checked) throw Error('対象者と書類の内容を確認してください。');
+      if(!complete.checked && !reason.value.trim()) throw Error('不足している内容を入力してください。');
+      notice('detailMessage','登録しています…');
+      const chosen=await Promise.all(fileInputs.map(field=>readFile(field.files[0])));
+      const files=chosen.filter(Boolean);
+      const sides=doc.restricted?chosen.flatMap((file,i)=>file?[i===0?'front':'back']:[]):undefined;
+      if(!active || current!==snapshot) throw Error('画面を再読み込みして、対象者を確認してください。');
+      await request('paper-import',{item:key,revision:item.revision,operation:crypto.randomUUID(),files,
+        confirm:true,paperComplete:complete.checked,reason:reason.value,note:note.value,...(sides?{sides}:{})});
+      closeDetail();if(active) await loadCase();
+    } catch(error){notice(dialog.open?'detailMessage':'message',error.message,true);}
+    finally {pending=false;dialog.dataset.pending='false';buttons.forEach(b=>b.disabled=false);}
+  },true);
+  button(actions,'閉じる',closeDetail);
+  dialog.showModal();
 }
 
 function input(label,type,value='',required=false) {
@@ -153,7 +198,7 @@ async function readFile(file) {
     reader.readAsDataURL(file);
   });
 }
-function renderFiles(files,doc) {
+function renderFiles(files,doc,sides=[]) {
   files.forEach((file,i)=>{
     const bytes=Uint8Array.from(atob(file.data),c=>c.charCodeAt(0));
     const url=URL.createObjectURL(new Blob([bytes],{type:file.type}));
@@ -161,7 +206,7 @@ function renderFiles(files,doc) {
     if(file.type.startsWith('image/')) {
       const image=element('img');
       image.src=url;
-      image.alt=doc.restricted?(i===0?'確認画像の表面':'確認画像の裏面'):'提出された画像';
+      image.alt=doc.restricted?((sides[i]|| (i===0?'front':'back'))==='front'?'確認画像の表面':'確認画像の裏面'):'提出された画像';
       image.className='file-preview';
       fields.append(image);
     } else {
@@ -175,7 +220,7 @@ function renderFiles(files,doc) {
 
 async function showItem(key) {
   if(dialog.open) return;
-  if(documents[key].contract) {
+  if(documents[key].contract && current.items[key].source!=='paper') {
     const snapshot=current;
     const saved=await request('detail',{item:key});
     if(!active || current!==snapshot || dialog.open) return;
@@ -184,7 +229,8 @@ async function showItem(key) {
   }
   const snapshot=current;
   const item=snapshot.items[key], doc=documents[key];
-  const editable=!review && ['draft','returned'].includes(item.state);
+  const editable=!review && item.source!=='paper' && !doc.contract && ['draft','returned'].includes(item.state);
+  const paperReadonly=item.source==='paper' && !editable;
   let saved={};
   const canRead=item.revision>0 && (!review || item.state!=='draft') &&
     (!doc.restricted || (review && item.hasFiles));
@@ -193,8 +239,15 @@ async function showItem(key) {
   wipe();
   dialog.dataset.restricted=String(!!doc.restricted);
   el('detailTitle').textContent=doc.label;
-  notice('detailMessage',item.reason||states[item.state]);
-  if(doc.help) fields.append(element('p',doc.help));
+  notice('detailMessage',item.reason||onboardingStatusLabel(item));
+  if(paperReadonly) {
+    fields.append(element('p','紙で受領した書類です。電子同意の記録ではなく、添付された紙書類の内容・記入・署名を確認してください。'));
+    if(saved.paper?.registeredAt) fields.append(element('p','登録日時：'+new Date(saved.paper.registeredAt).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})));
+    if(saved.paper?.note) fields.append(element('p',saved.paper.note));
+    if(item.paperComplete===false) fields.append(element('p','不足があるため、まだ確認済みにはできません。'));
+    if(item.state==='returned') fields.append(element('p','紙書類の差し替えは労務担当に連絡してください。'));
+  }
+  if(doc.help && !paperReadonly) fields.append(element('p',doc.help));
   if(key==='identity' && editable) {
     const link=element('a','身元確認書の記入用紙を開く');
     link.href='staff-identity-form.html';
@@ -202,7 +255,7 @@ async function showItem(key) {
     link.rel='noopener';
     fields.append(link);
   }
-  const entries=Object.fromEntries((doc.fields||[]).map(([name,label,required])=>{
+  const entries=Object.fromEntries((paperReadonly?[]:doc.fields||[]).map(([name,label,required])=>{
     const field=input(label,name==='payMonth'?'month':'text',saved.fields?.[name]||'',required);
     field.readOnly=!editable;
     field.maxLength=name==='route'?500:80;
@@ -212,7 +265,7 @@ async function showItem(key) {
     return [name,field];
   }));
   const archived=saved.consent?.blocks || saved.consent?.paragraphs?.map(text=>['paragraph',text]);
-  const blocks=(!editable && archived) || consentBlocks(doc);
+  const blocks=paperReadonly?[]:(!editable && archived) || consentBlocks(doc);
   const checks=[];
   for(const [kind,text] of blocks) {
     if(kind==='title') continue;
@@ -232,7 +285,7 @@ async function showItem(key) {
     checks.push(input('全文を確認し、本人として署名します','checkbox'));
   }
   if(saved.consent) fields.append(element('p',(editable?'前回の同意日時 ':'同意日時 ')+new Date(saved.consent.at).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})));
-  renderFiles(saved.files||[],doc);
+  renderFiles(saved.files||[],doc,saved.paper?.sides);
   const fileFields=[];
   if(editable && doc.file) {
     for(const label of doc.restricted?['表面の画像','裏面の画像']:['添付ファイル']) {
@@ -278,7 +331,7 @@ async function showItem(key) {
     button(actions,'提出する',()=>change('submit',payload),true);
   }
   if(review) {
-    if(item.state==='submitted') button(actions,'確認済みにする',()=>change('accept',async()=>({})),true);
+    if(item.state==='submitted' && item.paperComplete!==false) button(actions,'確認済みにする',()=>change('accept',async()=>({})),true);
     if(['submitted','accepted'].includes(item.state)) {
       const reason=doc.restricted?null:input('差し戻し理由','text');
       if(reason) reason.maxLength=240;

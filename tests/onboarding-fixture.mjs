@@ -18,6 +18,7 @@ export function fixture({preopened=true,startsAt}={}) {
   const enrolled=new Map(preopened?Object.entries(staff).map(([id,c])=>[id+'/'+c.period,{role:c.role}]):[]);
   const records=new Map();
   const logs=[];
+  const paths=[];
   const id=path=>[path.staff,path.period,path.key].join('/');
   const service=createOnboardingService({
     config:async()=>config,now:()=>Date.now(),
@@ -29,11 +30,12 @@ export function fixture({preopened=true,startsAt}={}) {
     metadata:async path=>records.get(id(path))?.metadata||null,
     body:async (path,record)=>record?structuredClone(records.get(id(path)).body):{},
     write:async (path,record,metadata,body)=>{
+      paths.push(structuredClone(path));
       const old=records.get(id(path));
       if(old?.metadata?.revision!==record?.revision) throw Error('同時に更新されました。');
       records.set(id(path),{metadata:structuredClone(metadata),body:structuredClone(body??old?.body??{})});
     },
     audit:async (path,uid,event,revision)=>logs.push({uid,event,revision}),
   });
-  return {service,records,logs,config};
+  return {service,records,logs,config,paths};
 }
