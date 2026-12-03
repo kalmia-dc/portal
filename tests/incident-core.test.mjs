@@ -21,6 +21,29 @@ test('legacy times fit the time field and retain approximate or unknown wording'
   assert.ok(report.supplement.includes('旧記録'));
  }
 });
+test('imported HTML uses the scene field and preserves source notes without assigning a new impact',()=>{
+ const source={
+   reportNumber:'KD-2099-0304-NA',
+   scene:'架空の診療場面',
+   sourceOccurredDateTime:'来院日：不明\n口コミ投稿：2099年3月4日ごろ',
+   eventImpact:'架空の影響の記載',
+   causeHuman:'架空の振り返り',
+   sourceMeetingReportDate:'2099年3月6日ごろ'
+ };
+ const report=fromLegacy(source,'test-source-html',{sourceHtml:true});
+ assert.equal(report.reportNumber,source.reportNumber);
+ assert.equal(report.phase,source.scene);
+ assert.equal(report.occurredDate,'');
+ assert.equal(report.impact,'unknown');
+ assert.deepEqual(report.actual,[]);
+ assert.deepEqual(report.potential,[]);
+ assert.equal(report.supplement,[
+   '発生日時：'+source.sourceOccurredDateTime,
+   'どうなりそうだった？ / 発生した実害（事象）：'+source.eventImpact,
+   '【人・行動】：'+source.causeHuman,
+   'ミーティング報告日：'+source.sourceMeetingReportDate
+ ].join('\n\n'));
+});
 test('HTML is inert, printable, and timestamps use JST boundary',()=>{
  const r={...newReport('test-core-003'),details:'<img src=x onerror=alert(1)> </script>',reporterName:'架空'};
  const html=toHTML(r);assert.ok(!html.includes('<img'));assert.ok(html.includes('\\u003c/script>'));assert.ok(html.includes('incident-visible'));

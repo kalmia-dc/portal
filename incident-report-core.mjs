@@ -80,9 +80,10 @@ export function parseHTML(html,Parser=globalThis.DOMParser){
   // A file never grants ownership, administrative review or portal submission status.
   return r;
 }
-export function fromLegacy(old,id=globalThis.crypto.randomUUID()){
+export function fromLegacy(old,id=globalThis.crypto.randomUUID(),{sourceHtml=false}={}){
   const r=newReport(id);r.reporterName=old.reporterName||'';r.occurredDate=old.occurredDate||'';r.place=old.occurredPlace||'';r.work=old.workContent||'';r.details=old.details||'';r.handoff=old.handoff||'';
   r.reportNumber=old.reportNumber||'';
+  if(sourceHtml)r.phase=old.scene||'';
   r.roles=old.discovererName?`発見者：${old.discovererName}`:'';
   const originalTime=String(old.occurredTime||'').trim();
   const clock=originalTime.normalize('NFKC').match(/^([01]?\d|2[0-3]):([0-5]\d)\s*(?:ごろ|頃)?$/);
@@ -94,13 +95,13 @@ export function fromLegacy(old,id=globalThis.crypto.randomUUID()){
     ['区分',old.sourceType],
     ['危険度',old.sourceRisk],
     ['事象の種類',old.categoryText],
-    ['場面',old.scene],
-    ['影響欄（実際・潜在の区別は未確認）',old.eventImpact],
-    ['防止理由',old.goodPoint],
-    ['人・行動欄',old.causeHuman],
-    ['環境・連携欄',old.causeEnvironment],
-    ['対策',old.countermeasure],
-    ['ミーティング報告日',old.meetingReportDate]
-  ].filter(([,value])=>value).map(([label,value])=>`旧形式の${label}：${value}`).join('\n\n');
+    ['場面',!sourceHtml&&old.scene],
+    [sourceHtml?'どうなりそうだった？ / 発生した実害（事象）':'影響欄（実際・潜在の区別は未確認）',old.eventImpact],
+    [sourceHtml?'なぜ防げたか':'防止理由',old.goodPoint],
+    [sourceHtml?'【人・行動】':'人・行動欄',old.causeHuman],
+    [sourceHtml?'【環境・連携】':'環境・連携欄',old.causeEnvironment],
+    [sourceHtml?'対策（ミーティングにて記入）':'対策',old.countermeasure],
+    ['ミーティング報告日',old.sourceMeetingReportDate||old.meetingReportDate]
+  ].filter(([,value])=>value).map(([label,value])=>`${sourceHtml?'':'旧形式の'}${label}：${value}`).join('\n\n');
   return normalizeReport(r);
 }

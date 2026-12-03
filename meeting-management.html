@@ -1105,8 +1105,8 @@ import {loadBusinessRoster} from './portal-business-roster.mjs?v=20261024-usage'
 import {buildNoticeTargets} from './meeting-notice-targets.mjs?v=20261126';
 import {createNoticeLoader,isInitialNoticeLink} from './meeting-notice-loader.mjs?v=20261126';
 import { startPortalAuth } from './portal-auth.js?v=labor-20261014-2';
-import {mountIncidentReports} from './incident-report-ui.mjs?v=legacy-full-import-20261120';
-import {classification} from './incident-report-core.mjs';
+import {mountIncidentReports} from './incident-report-ui.mjs?v=source-html-import-20261203';
+import {classification} from './incident-report-core.mjs?v=source-html-import-20261203';
 import { canEditOwnIncident, ownerPayload } from './incident-owner-policy.mjs';
 
 const firebaseConfig = {
@@ -2416,10 +2416,15 @@ function ensureTesseract() {
 function parseIncidentHtmlReport(html, sourceFileName) {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const bodyText = normalizeImportedText(doc.body?.textContent || '');
-  const reportNumber = extractReportNumber(bodyText);
+  const reportNumber = extractReportNumber(doc.querySelector('.report-meta')?.textContent) || extractReportNumber(bodyText);
   const typeText = cleanImportedText(doc.querySelector('.report-header .badge')?.textContent || doc.title || bodyText);
   const info = extractIncidentInfoGrid(doc);
-  const occurred = parseIncidentDateTime(info['発生日時'] || bodyText);
+  const sourceOccurredDateTime = info['発生日時'] || [info['発生日'], info['発生時刻']].filter(Boolean).join('\n');
+  const [dateLine, ...otherLines] = (info['発生日時'] || info['発生日'] || '').split('\n');
+  const occurred = parseIncidentDateTime(dateLine);
+  // Accept a separate time line without using dates or times from a review or the report itself.
+  const timeLine = info['発生時刻'] || otherLines.find(line => /^\s*(?:(?:発生)?時刻\s*[:：]|(?:[01]?\d|2[0-3])[:：時]|午前|午後)/.test(line));
+  if (timeLine) occurred.time = parseIncidentDateTime(timeLine).time;
   const situation = incidentSection(doc, '状況');
   const categoryText = sectionValue(incidentSection(doc, '事象の種類')) || extractLabeledText(bodyText, ['事象の種類'], ['状況', 'どんな場面']);
   const levelText = cleanImportedText(situation?.querySelector('.level-badges')?.textContent || bodyText);
@@ -2427,6 +2432,10 @@ function parseIncidentHtmlReport(html, sourceFileName) {
     .map(badge => badge.textContent.trim())
     .find(label => /^☑/.test(label));
   const meeting = incidentSection(doc, 'ミーティングへの申し送り');
+  const sourceMeetingReportDate = fieldValue(meeting, '報告日') ||
+    [...(meeting?.querySelectorAll('.followup-field') || [])]
+      .map(field => incidentHtmlText(field).match(/^報告日\s*[:：]\s*(.+)$/s)?.[1])
+      .find(Boolean);
   return {
     source:'html',
     sourceFileName,
@@ -2435,11 +2444,13 @@ function parseIncidentHtmlReport(html, sourceFileName) {
     sourceType: doc.querySelector('.report-header .badge')?.textContent.trim(),
     occurredDate: occurred.date,
     occurredTime: occurred.time,
-    sourceOccurredDateTime: info['発生日時'],
+    sourceOccurredDateTime,
     entryDate: parseLooseDate(info['記入日']),
     sourceEntryDate: info['記入日'],
     reporterName: info['記入者名'] || '',
     discovererName: info['発見者名'] || '',
+    occurredPlace: info['発生場所'] || fieldValue(situation, '発生場所'),
+    workContent: info['作業内容'] || fieldValue(situation, '作業内容'),
     category: parseCategoryCodes(categoryText),
     categoryText,
     scene: fieldValue(situation, 'どんな場面'),
@@ -2452,7 +2463,8 @@ function parseIncidentHtmlReport(html, sourceFileName) {
     causeEnvironment: causeValue(incidentSection(doc, '振り返り'), '環境・連携'),
     handoff: fieldValue(meeting, '報告者より') || fieldValue(meeting, '申し送り'),
     countermeasure: fieldValue(meeting, '対策'),
-    meetingReportDate: parseLooseDate(fieldValue(meeting, '報告日'))
+    meetingReportDate: parseLooseDate(sourceMeetingReportDate),
+    sourceMeetingReportDate
   };
 }
 
@@ -4317,7 +4329,14 @@ function cleanImportedText(text) {
 }
 
 function extractReportNumber(text) {
-  return cleanImportedText(text).match(/KD-\d{4}-\d{4}-(?:\d{4}|AM|PM|UNK)(?:-\d{2})?/i)?.[0] || '';
+  return cleanImportedText(text).match(/KD-\d{4}-\d{4}-(?:\d{4}|AM|PM|UNK|NA)(?:-\d{2})?(?![A-Z\d-])/i)?.[0] || '';
+}
+
+function incidentHtmlText(element) {
+  if (!element) return '';
+  const copy = element.cloneNode(true);
+  copy.querySelectorAll('br').forEach(br => br.replaceWith('\n'));
+  return (copy.textContent || '').trim();
 }
 
 function extractIncidentInfoGrid(doc) {
@@ -4325,7 +4344,7 @@ function extractIncidentInfoGrid(doc) {
   doc.querySelectorAll('.info-grid .info-label').forEach(label => {
     const key = cleanImportedText(label.textContent);
     const valueEl = label.nextElementSibling;
-    if (key && valueEl?.classList.contains('info-value')) info[key] = cleanImportedText(valueEl.textContent);
+    if (key && valueEl?.classList.contains('info-value')) info[key] = incidentHtmlText(valueEl);
   });
   return info;
 }
@@ -4339,7 +4358,7 @@ function incidentSection(doc, titlePart) {
 function sectionValue(section) {
   if (!section) return '';
   const value = section.querySelector('.field-value');
-  return (value?.textContent || '').trim();
+  return incidentHtmlText(value);
 }
 
 function fieldValue(section, labelPart) {
@@ -4347,7 +4366,7 @@ function fieldValue(section, labelPart) {
   const group = Array.from(section.querySelectorAll('.field-group')).find(item => {
     return cleanImportedText(item.querySelector('.field-label')?.textContent || '').includes(labelPart);
   });
-  return (group?.querySelector('.field-value')?.textContent || '').trim();
+  return incidentHtmlText(group?.querySelector('.field-value'));
 }
 
 function causeValue(section, labelPart) {
@@ -4355,7 +4374,7 @@ function causeValue(section, labelPart) {
   const box = Array.from(section.querySelectorAll('.cause-box')).find(item => {
     return cleanImportedText(item.querySelector('.cause-label')?.textContent || '').includes(labelPart);
   });
-  return (box?.querySelector('.cause-value')?.textContent || '').trim();
+  return incidentHtmlText(box?.querySelector('.cause-value'));
 }
 
 function extractLabeledText(text, labels, nextLabels) {
