@@ -13,6 +13,9 @@ const pause=()=>new Promise(r=>setTimeout(r,20));const click=async action=>{cons
 try{
  const transfer=new DataTransfer();transfer.items.add(new File([toHTML(value)],'fixture.html',{type:'text/html'}));document.querySelector('#iv-files').files=transfer.files;
  await click('import');
+ if(document.querySelectorAll('[data-iv="outcome"]').length!==2||document.querySelector('[data-iv="save-draft"]')||document.querySelector('[data-iv="submit"]'))throw Error('mandatory classification missing');
+ if(pathGet('meetingManagement/incidentV2/drafts'))throw Error('unclassified draft saved');
+ await click('outcome');
  if(document.querySelector('[data-field="reporterId"]').value!=='sugihira')throw Error('reporter not resolved');
  if(document.querySelector('[data-field="place"]').value!==value.place||document.querySelector('[data-field="phase"]').value!==value.phase)throw Error('custom place/phase lost');
  for(let i=0;i<3;i++)await click('next');
@@ -21,9 +24,9 @@ try{
  if(document.querySelector('#iv-confirm'))throw Error('director confirmation still required');
  await click('submit');
  const record=pathGet('meetingManagement/incidentV2/records/'+value.reportId);if(!record)throw Error('not saved');
- const expected=normalizeReport({...value,reporterId:'sugihira'});
+ const expected=normalizeReport({...value,reporterId:'sugihira',clinicOutcome:'prevented'});
  if(JSON.stringify(JSON.parse(record.payload))!==JSON.stringify(expected))throw Error('report fields changed');
  if(record.review!=='confirmed')throw Error('not automatically confirmed');
- document.querySelector('#result').textContent='PASS: actual HTML import, all fields retained, director automatically confirmed, original report ID retained';
+ document.querySelector('#result').textContent='PASS: old HTML import, mandatory two-choice before save, all fields retained, director confirmation, original report ID retained';
 }catch(e){document.querySelector('#result').textContent='FAIL: '+e.message;}
 </script>

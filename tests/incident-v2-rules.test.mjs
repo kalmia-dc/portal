@@ -14,7 +14,7 @@ test('private drafts, immutable history, atomic publication, proxy and withdrawa
   await env.withSecurityRulesDisabled(c=>api.set(api.ref(c.database()),{portalAccess:{users}}));
   const db=id=>env.authenticatedContext(id).database();
   const store=id=>createIncidentStore({db:db(id),api,user:{staffId:users[id].staffId},manager:['admin','leader'].includes(id)});
-  const director=await assertSucceeds(store('admin').commit({...newReport('director-auto-confirm'),reporterId:'sugihira',reporterName:'院長',title:'準備中の確認漏れに気づいた',details:'架空の自動確認試験',impact:'0'},{action:'import'}));
+  const director=await assertSucceeds(store('admin').commit({...newReport('director-auto-confirm'),reporterId:'sugihira',reporterName:'院長',title:'準備中の確認漏れに気づいた',details:'架空の自動確認試験',impact:'0',clinicOutcome:'prevented'},{action:'import'}));
   assert.equal(director.review,'confirmed');
   const titlePath='meetingManagement/incidentTitles/v2/director-auto-confirm';
   await assertSucceeds(api.get(api.ref(db('owner'),titlePath)));
@@ -27,9 +27,9 @@ test('private drafts, immutable history, atomic publication, proxy and withdrawa
   await assertFails(api.get(api.ref(db('owner'),titlePath)));
   await assertSucceeds(store('admin').commit(decodeRecord(hidden),{previous:hidden,action:'restore',reason:'架空試験の復元'}));
 
-  const unknownDirector=await assertSucceeds(store('admin').commit({...newReport('director-unknown-impact'),reporterId:'sugihira',reporterName:'院長',details:'架空の未確認試験',impact:'unknown'},{action:'import'}));
-  assert.equal(unknownDirector.review,'pending');
-  const r={...newReport('test-report-001'),reporterId:'author',reporterName:'架空担当',details:'架空の試験',impact:'0'};
+  const unknownDirector=await assertSucceeds(store('admin').commit({...newReport('director-unknown-impact'),reporterId:'sugihira',reporterName:'院長',details:'架空の未確認試験',impact:'unknown',clinicOutcome:'occurred'},{action:'import'}));
+  assert.equal(unknownDirector.review,'confirmed');
+  const r={...newReport('test-report-001'),reporterId:'author',reporterName:'架空担当',details:'架空の試験',impact:'0',clinicOutcome:'prevented'};
   await assertSucceeds(store('owner').saveDraft(r));
   for(const id of ['other','admin','leader','terminal','revoked'])await assertFails(api.get(api.ref(db(id),`${BASE}/drafts/author`)));
   await assertSucceeds(store('admin').saveDraft({...r,reportId:'proxy-report-001'}));
@@ -72,15 +72,21 @@ test('private drafts, immutable history, atomic publication, proxy and withdrawa
   assert.equal((await store('admin').record(r.reportId)).review,'pending');
   const old={id:'old-001',reporterId:'author',reporterName:'旧記録の本人',createdById:'author',createdAt:1700000000000,details:'旧本文',type:'near_miss',level:'A',counterStatus:'confirmed',countermeasure:'保存済み対策',linkedTaskId:'task-old'};
   await env.withSecurityRulesDisabled(c=>api.set(api.ref(c.database(),'meetingManagement/incidentReports/'+old.id),old));
-  await assertSucceeds(store('owner').commit({...r,reportId:'legacy_'+old.id},{legacy:old,action:'migrate'}));
+  await assert.rejects(store('owner').commit({...r,reportId:'legacy_'+old.id},{legacy:old,action:'migrate'}));
+  const legacyEdit={...r,reportId:'legacy_'+old.id,details:'本人による架空本文の訂正'};delete legacyEdit.clinicOutcome;
+  await assertSucceeds(store('owner').commit(legacyEdit,{legacy:old,action:'migrate'}));
   const migrated=await store('owner').record('legacy_'+old.id);
+  assert.equal(decodeRecord(migrated).clinicOutcome,undefined);assert.equal(migrated.review,'pending');assert.equal(decodeRecord(migrated).details,legacyEdit.details);
   assert.equal(migrated.counterStatus,'confirmed');assert.equal(migrated.submittedAt,old.createdAt);assert.deepEqual(JSON.parse(migrated.legacy),old);
   assert.equal((await api.get(api.ref(db('owner'),'meetingManagement/incidentReports/'+old.id))).exists(),false);
-  await assertFails(store('owner').commit({...r,reportId:'legacy_fake-001'},{legacy:{...old,id:'fake-001'}}));
+  await assertFails(store('admin').commit({...r,reportId:'legacy_fake-001'},{legacy:{...old,id:'fake-001'},confirmed:true,reason:'架空'}));
   await assertFails(store('owner').commit(decodeRecord(migrated),{previous:migrated,linkedOriginals:'changed'}));
+  await assert.rejects(store('owner').commit({...decodeRecord(migrated),clinicOutcome:'occurred'},{previous:migrated,confirmed:true,reason:'架空根拠'}));
+  await assertSucceeds(store('admin').commit({...decodeRecord(migrated),clinicOutcome:'occurred'},{previous:migrated,action:'review',confirmed:true,reason:'架空個別分類根拠'}));
+  const reviewed=await store('admin').record('legacy_'+old.id);assert.equal(reviewed.review,'confirmed');assert.equal(decodeRecord(reviewed).clinicReview,true);assert.equal(reviewed.submittedAt,old.createdAt);assert.equal(reviewed.legacyKey,old.id);assert.deepEqual(JSON.parse(reviewed.legacy),old);
   await env.withSecurityRulesDisabled(c=>api.set(api.ref(c.database(),'meetingManagement/tasks/task-old'),{detail:'旧本文と対策の混在（架空）',sourceIncidentId:old.id}));
-  await assertFails(store('admin').commit(decodeRecord(migrated),{previous:migrated,action:'withdraw',reason:'共有文の確認前'}));
-  await assertSucceeds(store('admin').commit(decodeRecord(migrated),{previous:migrated,action:'withdraw',reason:'架空の取り下げ',linkedOriginals:'旧本文と対策の混在（架空）',extraUpdates:{'meetingManagement/tasks/task-old/detail':'確認済みの対策のみ','meetingManagement/tasks/task-old/sourceIncidentWithdrawn':true}}));
+  await assertFails(store('admin').commit(decodeRecord(reviewed),{previous:reviewed,action:'withdraw',reason:'共有文の確認前'}));
+  await assertSucceeds(store('admin').commit(decodeRecord(reviewed),{previous:reviewed,action:'withdraw',reason:'架空の取り下げ',linkedOriginals:'旧本文と対策の混在（架空）',extraUpdates:{'meetingManagement/tasks/task-old/detail':'確認済みの対策のみ','meetingManagement/tasks/task-old/sourceIncidentWithdrawn':true}}));
   const sharedTask=(await api.get(api.ref(db('other'),'meetingManagement/tasks/task-old'))).val();
   assert.equal(sharedTask.detail,'確認済みの対策のみ');assert.equal(sharedTask.sourceIncidentWithdrawn,true);
   await assertFails(api.get(api.ref(db('other'),`${BASE}/records/legacy_${old.id}/linkedOriginals`)));

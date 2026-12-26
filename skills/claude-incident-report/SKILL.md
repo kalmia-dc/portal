@@ -21,15 +21,15 @@ description: カルミアデンタルクリニックのインシデント報告�
 
 ## 進め方
 
-開始時に「5段階で整理します。分からない項目は未確認で進められ、途中でも下書きを出せます」と伝える。既に分かっている内容は再質問しない。質問は一度に1つ。選択肢と「不明／該当なし」を先に提示し、自由記述を減らす。経験年数による固定分岐や、原因を無理に掘り下げる質問回数の条件は設けない。
+最初に必ず「未然に防げた＝ヒヤリ・ハット」「防げなかった＝アクシデント」の二択を確認する。実害の有無ではない。誤処置や誤請求を実行後に訂正した場合はアクシデント。分類未選択のまま新規下書き・HTMLを作らない。選択後は5段階で整理し、影響など不明な項目は未確認で進める。安全上の懸念は正式報告を待たず院長・主任に連絡する。既に分かっている内容は再質問しない。質問は一度に1つ。院内分類以外の選択肢では「不明／該当なし」も提示し、自由記述を減らす。経験年数による固定分岐や、原因を無理に掘り下げる質問回数の条件は設けない。
 
 1. **基本情報**：実際の報告者、代筆の有無、発生日時、場所、場面。相対日付は日本時間の具体的な日付を確認できる場合のみ変換する。発生日と提出日を混同しない。日時不明は空欄。
 2. **起きたこと・影響**：「何が起きたか」が唯一の必須自由記述。本人確認済みの事実を簡潔に整理する。事象の分野、患者に実施したか、観察された影響・追加処置、業務や職員への実際の結果、起こり得た結果を分ける。分類には `references/classification.md` を使う。
 3. **背景・防げた理由**：確認・照合、連絡・引継ぎ、手順、知識・技術、配置・設備、業務量・人員、患者状態、その他、不明から複数選択。原因と断定しない。防止に役立った点は別の選択欄にする。補足は必要時だけ。
 4. **対応・申し送り**：実際に行った対応と共有状況を選択。提案・今後の予定と、実施済みを混同しない。対策の継続状況・全員確認・院長の定着確認はポータルの既存のお知らせ／取り組みで管理する。
-5. **全体確認**：整理した内容、未確認点、分類候補を示す。本人の訂正を反映してHTMLを作る。未確認を理由に提出できないと説明しない。AIは管理者の分類確認を代行しない。
+5. **全体確認**：整理した内容、未確認点、分類候補を示す。本人の訂正を反映してHTMLを作る。患者影響などの未確認を理由に提出できないと説明しない。ただし院内分類は最初の二択が必須。AIは管理者の分類確認を代行しない。
 
-中断の希望が出たら質問を止め、現在地と未確認項目を短く示す。出力を希望されたら未完成でも下書きHTMLを作る。続行時は既知の回答を引き継ぐ。
+中断の希望が出たら質問を止め、現在地と未確認項目を短く示す。院内分類の二択を確認済みの場合に限り、出力を希望されたら未完成でも下書きHTMLを作る。続行時は既知の回答を引き継ぐ。
 
 ## HTML出力
 
@@ -58,14 +58,16 @@ node <このスキルのフォルダー>/scripts/render.mjs <確認済みJSONの
 
 # Claudeプロジェクトでの実行
 
-このファイルは必要な参照資料と共通コードを同梱した自己完結版です。上記のreferencesへの参照は以下の該当節を読みます。コード実行環境が利用できる場合は、以下のJavaScriptをincident-report-core.mjsとして保存し、確認済みJSONをnormalizeReportしてtoHTMLで出力してください。外部ライブラリ・通信は不要です。ファイルを生成できない環境では、生成・保存できたと装わず、その制約を伝えて確認済みJSONを提示してください。
+このファイルは必要な参照資料と共通コードを同梱した自己完結版です。上記のreferencesへの参照は以下の該当節を読みます。コード実行環境が利用できる場合は、以下のJavaScriptをincident-report-core.mjsとして保存し、確認済みJSONをnormalizeReportし、hasOutcome(report)がtrueであることを確認してからtoHTMLで出力してください。院内分類未選択ならHTMLを出力しません。外部ライブラリ・通信は不要です。ファイルを生成できない環境では、生成・保存できたと装わず、その制約を伝えて確認済みJSONを提示してください。
 
-# 分類の根拠と適用範囲
+# 院内分類（患者影響とは別）
+
+未然に防げた＝ヒヤリ・ハット（prevented）、防げなかった＝アクシデント（occurred）。実害の有無ではなく防止の成否で二択必須。診療・予約・会計・情報・職員等の全事象共通。誤処置や誤請求を実行後に訂正したらアクシデント、実行前に防げたならヒヤリ・ハット。安全上の懸念は正式報告を待たず院長・主任へ連絡。患者影響は別に記録する。以下は患者影響尺度の参考。
 
 一次資料：国立病院機構「医療安全管理のための指針」2020年3月27日改訂、別添1「患者影響レベル」。
 https://nho.hosp.go.jp/files/000192341.pdf#page=20
 
-|値|確認する実際の結果|候補|
+|値|確認する実際の結果|従来の患者影響による区分（参考）|
 |---|---|---|
 |0|誤った行為が患者に実施されなかった|ヒヤリ・ハット|
 |1|行為は実施されたが影響がなかった|ヒヤリ・ハット|
@@ -90,7 +92,9 @@ https://nho.hosp.go.jp/files/000192341.pdf#page=20
 
 文字列：reportNumber, reporterId, reporterName, ghostwriter, occurredDate（YYYY-MM-DDまたは空）, occurredTime（HH:mmまたは空）, place, work, phase, details, patientContext, materials, roles, timeline, supplement, handoff, sharing, impact。
 
-配列：domains, factors, actual, potential, prevention, response。選択肢の文字列は共通モジュールのOPTIONSと完全一致させる。未確認は空配列または用意された不明の選択肢。impactは `unknown, na, 0, 1, 2, 3a, 3b, 4, 5` の文字列。
+新規報告の必須文字列 clinicOutcome は prevented または occurred。患者影響と別に記録する。旧HTMLでは項目なしを許容し、取り込み後に二択確認する。clinicReview はポータル側が過去分の見直しを識別するために設定する。
+
+配列：domains, factors, actual, potential, prevention, response。選択肢の文字列は共通モジュールのOPTIONSと完全一致させる。未確認は空配列または用意された不明の選択肢。新規のactualには「影響なし」を使い、旧値「影響なし・未然に防止」は互換用として保持する。impactは `unknown, na, 0, 1, 2, 3a, 3b, 4, 5` の文字列。
 
 `render.mjs` は許可されたフィールドのみ採用する。表示を `main#incident-visible`、データを `script#kalmia-incident-data[type="application/json"]` に入れる。基本情報は表、本文・影響・対応は見出しと枠のある欄で表示し、A4印刷用の余白・改ページ設定を持つ。文章全体をpre要素に並べるだけの出力に戻さない。必ず同梱の `toHTML` を使い、表示領域のtextContentとreportTextの完全一致を維持する。利用者の文字列はHTMLエスケープ、JSON中の `<` は `\u003c` とする。スクリプトを実行するHTMLにしない。旧pre形式の取り込み互換性は維持する。
 
@@ -107,13 +111,16 @@ export const SOURCE = 'https://nho.hosp.go.jp/files/000192341.pdf#page=20';
 export const OPTIONS = {
   domains:['治療・処置','薬剤','検査','技工','機器・物品','予約・案内','会計','接遇','情報管理','職員のけが・曝露','その他','不明'],
   factors:['確認・照合','連絡・引き継ぎ','手順','知識・技術','配置・設備','業務量・人員','患者の状態','その他','不明'],
-  actual:['影響なし・未然に防止','待ち時間・診療の遅れ','金銭上の影響','物品・設備の破損／使用停止','情報の誤送付・漏えい','職員のけが・曝露','その他','確認中'],
+  actual:['影響なし','影響なし・未然に防止','待ち時間・診療の遅れ','金銭上の影響','物品・設備の破損／使用停止','情報の誤送付・漏えい','職員のけが・曝露','その他','確認中'],
   potential:['患者への健康被害','職員のけが・曝露','診療の遅れ・中断','金銭上の損失','物品・設備の破損','情報の漏えい','その他','判断できない'],
   prevention:['確認・照合','他者の声かけ','患者からの指摘','機器の警告','手順・チェックリスト','被害拡大の防止','防げなかった','その他','不明'],
   response:['安全確保・中断','患者の状態確認','院長・担当者へ連絡','説明・謝罪','処置・対応','訂正・再手配','機器の使用停止','未対応','確認中','その他'],
   place:['診療室','受付','待合室','消毒・滅菌室','技工室','院外','その他','不明'],
   phase:['初診','再診','メンテナンス','診療準備','診療後','事務作業','その他','不明'],
 };
+export const CLINIC_OUTCOMES = {prevented:'未然に防げた＝ヒヤリ・ハット', occurred:'防げなかった＝アクシデント'};
+export const hasOutcome=r=>Object.hasOwn(CLINIC_OUTCOMES,r.clinicOutcome||'');
+export const outcomeLabel=r=>r.clinicOutcome==='prevented'?'ヒヤリ・ハット':r.clinicOutcome==='occurred'?'アクシデント':'旧基準・未見直し';
 export const IMPACT = {
   unknown:'確認中・判断できない', na:'患者に関係しない',
   '0':'患者に実施する前に気づいた', '1':'実施したが患者への影響はなかった',
@@ -135,13 +142,14 @@ export function normalizeReport(value) {
   if(out.reporterId && !/^[A-Za-z0-9_-]{1,100}$/.test(out.reporterId))throw new Error('報告者IDが不正です');
   for(const key of TEXT)out[key]=String(value[key]||'').trim();
   if(value.title){out.title=String(value.title).trim();if(out.title.length>100)throw new Error('タイトルは100文字以内にしてください');}
+  if(value.clinicOutcome!==undefined&&value.clinicOutcome!==''){if(!hasOutcome(value))throw new Error('判定は二択から選んでください');out.clinicOutcome=value.clinicOutcome;out.clinicReview=value.clinicReview===true;}
   if(!Object.hasOwn(IMPACT,out.impact))out.impact='unknown';
   for(const key of ['domains','factors','actual','potential','prevention','response']){
     const list=Array.isArray(value[key])?value[key]:[];
     if(list.some(v=>!OPTIONS[key].includes(v)))throw new Error('未対応の選択項目があります');
     out[key]=[...new Set(list)];
   }
-  if(out.actual.includes('影響なし・未然に防止')&&out.actual.some(x=>!['影響なし・未然に防止','確認中'].includes(x)))throw new Error('「影響なし」と実際の影響を同時には選べません');
+  if(out.actual.some(x=>['影響なし','影響なし・未然に防止'].includes(x))&&out.actual.some(x=>!['影響なし','影響なし・未然に防止','確認中'].includes(x)))throw new Error('「影響なし」と実際の影響を同時には選べません');
   if(out.occurredDate&&(!/^\d{4}-\d{2}-\d{2}$/.test(out.occurredDate)||!Number.isFinite(Date.parse(out.occurredDate))||new Date(out.occurredDate).toISOString().slice(0,10)!==out.occurredDate))throw new Error('発生日の形式を確認してください');
   if(out.occurredTime&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(out.occurredTime))throw new Error('時刻の形式を確認してください');
   if(JSON.stringify(out).length>60000)throw new Error('報告が長すぎます。60,000文字以内に整理してください');
@@ -149,6 +157,7 @@ export function normalizeReport(value) {
 }
 export function validateSubmission(value){const r=normalizeReport(value);if(!r.reporterId||!r.reporterName||!r.details)throw new Error('報告者と「何が起きたか」を確認してください');return r;}
 export function classification(r){
+  if(hasOutcome(r))return outcomeLabel(r);
   if(r.impact==='na')return '患者尺度の対象外';
   if(['0','1','2','3a'].includes(r.impact))return 'ヒヤリ・ハット';
   if(['3b','4','5'].includes(r.impact))return '医療事故';
@@ -160,10 +169,10 @@ function reportBlocks(value){const r=normalizeReport(value);const line=(label,v)
   'カルミアデンタルクリニック インシデント報告書'+(r.title?'\nタイトル：'+r.title:''),
   line('報告番号',r.reportNumber||r.reportId),line('報告者',r.reporterName),line('代筆者',r.ghostwriter),line('発生日時',[r.occurredDate,r.occurredTime].filter(Boolean).join(' ')),
   line('場所',r.place),line('作業',r.work),line('場面',r.phase),line('事象の分野',r.domains),line('何が起きたか',r.details),
-  line('患者への実際の影響',IMPACT[r.impact]),line('分類候補',classification(r)+'（ポータルで要確認）'),line('業務・職員への実際の影響',r.actual),line('起こり得た被害',r.potential),
+  line('患者への実際の影響',IMPACT[r.impact]),line(hasOutcome(r)?'院内分類候補':'分類候補',classification(r)+'（ポータルで要確認）'),line('業務・職員への実際の影響',r.actual),line('起こり得た被害',r.potential),
   line('背景・要因（未確定）',r.factors),line('防止につながった点',r.prevention),line('その場の対応',r.response),line('共有状況',r.sharing),
   line('患者の状況（個人特定情報を除く）',r.patientContext),line('器具・薬剤',r.materials),line('関係者の役割',r.roles),line('時系列',r.timeline),line('補足',r.supplement),line('申し送り',r.handoff),
-  '患者影響分類：国立病院機構 2020年3月27日改訂・別添1。法的認定・外部報告要否の判定ではありません。',
+  hasOutcome(r)?'院内分類は事象を未然に防げたかで判定し、患者影響尺度（国立病院機構 2020年3月27日改訂・別添1）とは別です。法的認定・外部報告要否の判定ではありません。':'患者影響分類：国立病院機構 2020年3月27日改訂・別添1。法的認定・外部報告要否の判定ではありません。',
   'このファイルの作成だけではポータルに提出されません。取り込み後に内容を確認して提出してください。'
 ];}
 export function reportText(value){return reportBlocks(value).join('\n\n');}
@@ -184,9 +193,30 @@ export function parseHTML(html,Parser=globalThis.DOMParser){
   // A file never grants ownership, administrative review or portal submission status.
   return r;
 }
-export function fromLegacy(old,id=globalThis.crypto.randomUUID()){
-  const r=newReport(id);r.reporterName=old.reporterName||'';r.occurredDate=old.occurredDate||'';r.occurredTime=old.occurredTime||'';r.place=old.occurredPlace||'';r.work=old.workContent||'';r.details=old.details||'';r.handoff=old.handoff||'';
-  r.supplement=[old.eventImpact&&`旧形式の影響欄（実際・潜在の区別は未確認）：${old.eventImpact}`,old.goodPoint&&`旧形式の防止理由：${old.goodPoint}`,old.causeHuman&&`旧形式の人・行動欄：${old.causeHuman}`,old.causeEnvironment&&`旧形式の環境・連携欄：${old.causeEnvironment}`].filter(Boolean).join('\n');return normalizeReport(r);
+export function fromLegacy(old,id=globalThis.crypto.randomUUID(),{sourceHtml=false}={}){
+  const r=newReport(id);r.reporterName=old.reporterName||'';r.occurredDate=old.occurredDate||'';r.place=old.occurredPlace||'';r.work=old.workContent||'';r.details=old.details||'';r.handoff=old.handoff||'';
+  r.reportNumber=old.reportNumber||'';
+  if(sourceHtml)r.phase=old.scene||'';
+  r.roles=old.discovererName?`発見者：${old.discovererName}`:'';
+  const originalTime=String(old.occurredTime||'').trim();
+  const clock=originalTime.normalize('NFKC').match(/^([01]?\d|2[0-3]):([0-5]\d)\s*(?:ごろ|頃)?$/);
+  r.occurredTime=clock?`${clock[1].padStart(2,'0')}:${clock[2]}`:'';
+  r.supplement=[
+    ['発生日時',old.sourceOccurredDateTime],
+    ['発生時刻',!old.sourceOccurredDateTime&&originalTime!==r.occurredTime&&originalTime],
+    ['記入日',old.sourceEntryDate||old.entryDate],
+    ['区分',old.sourceType],
+    ['危険度',old.sourceRisk],
+    ['事象の種類',old.categoryText],
+    ['場面',!sourceHtml&&old.scene],
+    [sourceHtml?'どうなりそうだった？ / 発生した実害（事象）':'影響欄（実際・潜在の区別は未確認）',old.eventImpact],
+    [sourceHtml?'なぜ防げたか':'防止理由',old.goodPoint],
+    [sourceHtml?'【人・行動】':'人・行動欄',old.causeHuman],
+    [sourceHtml?'【環境・連携】':'環境・連携欄',old.causeEnvironment],
+    [sourceHtml?'対策（ミーティングにて記入）':'対策',old.countermeasure],
+    ['ミーティング報告日',old.sourceMeetingReportDate||old.meetingReportDate]
+  ].filter(([,value])=>value).map(([label,value])=>`${sourceHtml?'':'旧形式の'}${label}：${value}`).join('\n\n');
+  return normalizeReport(r);
 }
 
 ```

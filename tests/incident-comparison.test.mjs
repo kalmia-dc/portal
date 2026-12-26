@@ -1,16 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {clinicCategory,comparisonHtml} from '../incident-report-ui.mjs';
-test('actual leakage counts as accident; potential leakage alone does not',()=>{
- assert.equal(clinicCategory({value:{impact:'na',actual:['情報の誤送付・漏えい']}}),'accident');
- assert.equal(clinicCategory({value:{impact:'0',potential:['情報の漏えい']}}),'near_miss');
- assert.equal(clinicCategory({value:{impact:'unknown'}}),'unknown');
- assert.equal(clinicCategory({old:{type:'accident'}}),'accident');
- assert.equal(clinicCategory({record:{basis:'legacy',legacyType:'near_miss'},value:{impact:'unknown'}}),'near_miss');
-});
-test('ratio excludes unclassified and outside; handles empty and zero accident',()=>{
- const rows=[{old:{type:'accident'}},{old:{type:'near_miss'}},{value:{impact:'na'}},{value:{impact:'unknown'}}];
- const html=comparisonHtml(rows);assert.match(html,/当院 1件：1件/);assert.match(html,/50.0%/);assert.doesNotMatch(html,/比較対象外：|分類要確認：/);
- for(const subset of [[],rows.slice(1)]){const view=comparisonHtml(subset);assert.doesNotMatch(view,/NaN|Infinity/);assert.match(view,/比較(?:は)?できません/);}
-});
-
+import {clinicCategory,comparisonHtml,legacyCategoryLabel} from '../incident-report-ui.mjs';
+import {classification,newReport,normalizeReport} from '../incident-report-core.mjs';
+test('clinic outcomes independent from actual or patient impact; legacy excluded',()=>{for(const clinicOutcome of ['prevented','occurred'])for(const impact of ['0','1','2','3a','3b','4','5','na','unknown']){const v=normalizeReport({...newReport('fixture-123'),clinicOutcome,impact,actual:['情報の誤送付・漏えい']});assert.equal(clinicCategory({value:v}),clinicOutcome==='occurred'?'accident':'near_miss');assert.equal(classification(v),clinicOutcome==='occurred'?'アクシデント':'ヒヤリ・ハット');}assert.equal(clinicCategory({value:{impact:'na',actual:['情報の誤送付・漏えい']}}),'unknown');assert.equal(clinicCategory({old:{type:'accident'}}),'unknown');assert.equal(legacyCategoryLabel({record:{basis:'legacy',legacyType:'accident'},value:{impact:'0'}}),'アクシデント');assert.equal(legacyCategoryLabel({record:{basis:'nho2020'},value:{impact:'3b'}}),'医療事故');assert.equal(legacyCategoryLabel({record:{basis:'legacy',legacyType:''},value:{impact:'3b'}}),'旧分類未記録');});
+test('historical review requires manager confirmed metadata and is separately counted',()=>{const v={clinicOutcome:'occurred',clinicReview:true};assert.equal(clinicCategory({value:v,record:{review:'pending'}}),'unknown');assert.equal(clinicCategory({value:v,record:{review:'confirmed'}}),'accident');const html=comparisonHtml([{old:{type:'accident'}},{value:{clinicOutcome:'prevented'}},{value:v,record:{review:'confirmed'}},{value:{impact:'unknown'}}]);assert.match(html,/当院 1件：1件/);assert.match(html,/旧基準・未見直し 2件/);assert.match(html,/達成目標や安全性の評価には用いません/);assert.match(html,/発生率ではありません/);assert.doesNotMatch(comparisonHtml([]),/NaN|Infinity/);});

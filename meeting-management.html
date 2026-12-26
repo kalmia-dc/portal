@@ -1105,8 +1105,7 @@ import {loadBusinessRoster} from './portal-business-roster.mjs?v=20261024-usage'
 import {buildNoticeTargets} from './meeting-notice-targets.mjs?v=20261126';
 import {createNoticeLoader,isInitialNoticeLink} from './meeting-notice-loader.mjs?v=20261126';
 import { startPortalAuth } from './portal-auth.js?v=labor-20261014-2';
-import {mountIncidentReports} from './incident-report-ui.mjs?v=source-html-import-20261203';
-import {classification} from './incident-report-core.mjs?v=source-html-import-20261203';
+import {mountIncidentReports,clinicCategory} from './incident-report-ui.mjs?v=clinic-outcome-20261226';
 import { canEditOwnIncident, ownerPayload } from './incident-owner-policy.mjs';
 
 const firebaseConfig = {
@@ -1408,7 +1407,7 @@ function initializeIncidentV2() {
     route:(id,kind)=>startRoutingDraft(id,kind),
     onReports:rows=>{
       state.v2IncidentReports=rows.map(({id,value, ...r})=>({id,v2:true,...value,reporterId:r.owner,createdById:r.owner,createdBy:value.reporterName,
-        type:classification(value)==='医療事故'?'accident':classification(value)==='ヒヤリ・ハット'?'near_miss':'review_required',
+        type:clinicCategory({value,record:r})==='unknown'?'review_required':clinicCategory({value,record:r}),
         linkedTaskId:r.linkedTaskId,linkedNoticeId:r.linkedNoticeId,createdAt:r.submittedAt,counterStatus:r.counterStatus,countermeasure:r.countermeasure,handoff:value.handoff}));
       state.incidentReports=[...state.legacyIncidentReports,...state.v2IncidentReports];
       renderTasks();if(canSeeNotices())renderNotices();
