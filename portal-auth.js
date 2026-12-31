@@ -21,7 +21,7 @@ import {
   update,
 } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
 import {getFunctions, httpsCallable} from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-functions.js';
-import { watchPortalSession } from './portal-session-watch.mjs';
+import { watchPortalSession } from './portal-session-watch.mjs?v=auth-guide-20261231';
 import { readServerProfile } from './portal-server-profile.mjs';
 
 export const PORTAL_ROLES = Object.freeze({
@@ -109,6 +109,47 @@ function showCard(title, body, actions = []) {
     card.append(button);
   });
   overlay.replaceChildren(card);
+}
+
+// Presentation-only diagnostic. Never include a UID, name, email, URL, raw error or token.
+const AUTH_NOTICE_CODES = Object.freeze({
+  'changed':'PROFILE_CHANGED',
+  'access-denied':'ACCESS_DENIED',
+  'read-failed':'READ_FAILED',
+  'signed-out':'AUTH_ABSENT',
+  'AUTH_CHANGED':'AUTH_CHANGED',
+  'AUTH_ABSENT':'AUTH_ABSENT',
+  'PERMISSION_DENIED':'PERMISSION_DENIED',
+  'NETWORK_UNAVAILABLE':'NETWORK_UNAVAILABLE',
+  'ABORTED':'ABORTED',
+  'TIMEOUT':'TIMEOUT',
+  'UNCLASSIFIED':'READ_FAILED',
+  'INITIAL_CHECK_FAILED':'INITIAL_CHECK_FAILED',
+  'INITIAL_AUTH_ABSENT':'INITIAL_AUTH_ABSENT',
+  'CONNECTION_LOST':'CONNECTION_LOST',
+  'RESUME_VERIFY':'RESUME_VERIFY',
+  'RESUME_PENDING':'RESUME_PENDING',
+});
+export function authNoticeDetails(reason, pathname, now = new Date()) {
+  const code = Object.hasOwn(AUTH_NOTICE_CODES, reason) ? AUTH_NOTICE_CODES[reason] : 'UNCLASSIFIED';
+  const leaf = String(pathname || '').split('/').pop();
+  const page = ['task-manager.html','meeting-management.html','index.html','attendance.html','attendance-punch.html','shift.html','schedule.html','goal-manager.html','goal-metrics.html','private-metrics.html','loan-management.html','skill.html','labor-management.html','staff-onboarding.html','staff-renewals.html','business-cards.html','portal-members.html','support-chat.html','terminal-setup.html','test-slot-management.html','invoice-supplement.html','training-materials.html','work-rules.html'].includes(leaf) ? leaf : 'portal';
+  const timestamp = new Date(now.getTime()+9*60*60*1000).toISOString().replace('Z','+09:00');
+  return {code, page, timestamp};
+}
+function diagnosticNotice(reason) {
+  const d = authNoticeDetails(reason, location.pathname);
+  return '<p class="portal-auth-note">確認情報（必要な場合は百々さんへ）：<br><code style="overflow-wrap:anywhere;user-select:text">'+escapeHtml(d.code+' | '+d.timestamp+' | '+d.page)+'</code><br>パスワードは伝えないでください。</p>';
+}
+function stopNotice(reason, detail) {
+  // The watcher still decides and enforces the stop exactly as before.
+  const code = reason === 'signed-out' || reason === 'read-failed' ? (detail || reason) : reason;
+  const guidance = reason === 'changed' || reason === 'access-denied'
+    ? '利用許可の変更またはアクセス拒否を検出しました。管理者へ確認し、再読み込みしてください。'
+    : reason === 'signed-out'
+      ? 'ログイン状態が変更されました。再読み込みして、登録済みのGoogleアカウントを確認してください。'
+      : '利用許可の読み取りに失敗しました。通信状況を確認して、再読み込みしてください。';
+  return '<p>'+guidance+'</p><p>安全のため、画面を閉じました。</p>'+diagnosticNotice(code);
 }
 
 function escapeHtml(value) {
@@ -204,7 +245,7 @@ export async function startPortalAuth(app, { pageName = document.title } = {}) {
   let user = await waitForAuthUser(auth);
   if (!user) {
     clearPortalProfile();
-    showCard('カルミアDC ポータル', '<p>登録したGoogleアカウントでログインしてください。</p><p class="portal-auth-note">医院がGoogleアカウントのパスワードを確認することはありません。</p>', [
+    showCard('カルミアDC ポータル', '<p>登録したGoogleアカウントでログインしてください。</p><p class="portal-auth-note">医院がGoogleアカウントのパスワードを確認することはありません。</p>'+diagnosticNotice('INITIAL_AUTH_ABSENT'), [
       { label:'Googleアカウントでログイン', onClick:() => requestGoogleSignIn(auth) },
     ]);
     user = await new Promise((resolve, reject) => {
@@ -251,7 +292,7 @@ export async function startPortalAuth(app, { pageName = document.title } = {}) {
   } catch (error) {
     offServerClock();
     clearPortalProfile();
-    showCard('利用許可を確認できません', '<p>通信状況を確認して、再読み込みしてください。</p>', [
+    showCard('利用許可を確認できません', '<p>通信状況を確認して、再読み込みしてください。</p>'+diagnosticNotice('INITIAL_CHECK_FAILED'), [
       { label:'再読み込み', onClick:() => location.reload() },
     ]);
     throw error;
@@ -309,7 +350,7 @@ export async function startPortalAuth(app, { pageName = document.title } = {}) {
   };
 
   const lockedElements = new Map();
-  const lockForConnection = () => {
+  const lockForConnection = (reason) => {
     document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close('cancel'));
     // Preserve DOM/form state; unlock only after a fresh server REST read.
     for (const child of document.body.children) {
@@ -318,7 +359,7 @@ export async function startPortalAuth(app, { pageName = document.title } = {}) {
       child.inert = true;
       child.style.visibility = 'hidden';
     }
-    showCard('通信が途切れています','<p>入力内容とログイン状態を保持して、操作を一時停止しています。</p><p>通信復旧後、サーバーで利用許可を確認して自動的に再開します。</p>');
+    showCard(reason==='resume'?'利用許可を再確認しています':'通信が途切れています','<p>入力内容とログイン状態を保持して、操作を一時停止しています。</p><p>サーバーで利用許可を確認でき次第、自動的に再開します。</p>'+diagnosticNotice(reason==='resume'?'RESUME_PENDING':'CONNECTION_LOST'));
   };
   watchPortalSession({
     userId:user.uid, initial:profile,
@@ -328,7 +369,7 @@ export async function startPortalAuth(app, { pageName = document.title } = {}) {
     subscribeConnection:next => onValue(ref(db, '.info/connected'), snap => next(snap.val() === true)),
     subscribeResume:next=>{const wake=()=>{if(document.visibilityState!=='hidden')next();};document.addEventListener('visibilitychange',wake);window.addEventListener('pageshow',wake);return ()=>{document.removeEventListener('visibilitychange',wake);window.removeEventListener('pageshow',wake);};},
     suspend:lockForConnection,
-    verifying:() => showCard('利用許可を再確認しています','<p>サーバーに接続しています。確認が完了するまで入力内容を保持してお待ちください。</p>'),
+    verifying:() => showCard('利用許可を再確認しています','<p>サーバーに接続しています。確認が完了するまで入力内容を保持してお待ちください。</p>'+diagnosticNotice('RESUME_VERIFY')),
     verify:async()=>{const raw=await readServerProfile({databaseURL:app.options.databaseURL,user,onServerTime:laborSetTime});const state=lifecycleApplies(raw)?await readServerProfile({databaseURL:app.options.databaseURL,user,path:'staffLifecycle/'+raw.staffId,onServerTime:laborSetTime}):null;return effectivePortalMember(raw,state,onboardingOnly);},
     resume:() => {
       for(const [child,previous] of lockedElements){child.inert=previous.inert;child.style.visibility=previous.visibility;}
@@ -336,7 +377,7 @@ export async function startPortalAuth(app, { pageName = document.title } = {}) {
       savePortalProfile(profile);
       document.getElementById(OVERLAY_ID)?.remove();
     },
-    invalidate:() => {
+    invalidate:(reason,detail) => {
       window.portalAccessLost = true;
       offServerClock();
       offOnboarding();
@@ -344,7 +385,7 @@ export async function startPortalAuth(app, { pageName = document.title } = {}) {
       clearPortalProfile();
       window.portalAuth = undefined;
       document.body.replaceChildren();
-      showCard('利用許可の再確認が必要です', '<p>利用許可の変更、ログアウト、または利用許可の読み取りエラーを検出しました。画面を閉じました。</p><p>再読み込みしてログイン状態を確認してください。</p>', [
+      showCard('利用許可の再確認が必要です', stopNotice(reason,detail), [
         { label:'再読み込み', onClick:() => location.reload() },
       ]);
       void signOut(auth).catch(() => {});
